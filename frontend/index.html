@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Webcam Heart Rate Monitor</title>
+  <link rel="stylesheet" href="/static/css/style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <span class="heart-badge" id="headerHeart">♥</span>
+        <div>
+          <h1>Webcam Heart Rate Monitor</h1>
+          <p class="subtitle">Experimental rPPG Wellness &amp; Educational Tool</p>
+        </div>
+      </div>
+      <div class="disclaimer-pill">Not a medical device</div>
+    </div>
+  </header>
+
+  <main class="dashboard">
+    <!-- Left Column: Webcam & Controls -->
+    <section class="card webcam-card">
+      <div class="card-header">
+        <h2>Live Webcam Feed</h2>
+        <span class="status-pill" id="cameraStatusBadge">Stopped</span>
+      </div>
+
+      <div class="video-container">
+        <img id="videoFeed" alt="Webcam feed" class="hidden" />
+        <div id="videoPlaceholder" class="video-placeholder">
+          <div class="placeholder-icon">📷</div>
+          <p>Camera is stopped. Click <strong>Start Monitoring</strong> to begin.</p>
+        </div>
+      </div>
+
+      <div class="status-banner" id="statusMessage">
+        Ready. Click Start Monitoring to begin.
+      </div>
+
+      <div class="controls-grid">
+        <button id="startBtn" class="btn btn-primary">Start Monitoring</button>
+        <button id="stopBtn" class="btn btn-danger" disabled>Stop Monitoring</button>
+        <button id="restartBtn" class="btn btn-secondary">Restart Camera</button>
+        <button id="resetBtn" class="btn btn-secondary">Reset Measurement</button>
+      </div>
+
+      <div class="camera-select-row">
+        <label for="cameraSelect">Camera:</label>
+        <select id="cameraSelect">
+          <option value="0">Camera 0 (Default)</option>
+        </select>
+      </div>
+
+      <div class="indicators-grid">
+        <div class="indicator">
+          <span class="ind-label">Face Detection</span>
+          <span class="ind-value" id="faceStatus">Not Detected</span>
+        </div>
+        <div class="indicator">
+          <span class="ind-label">ROI Tracking</span>
+          <span class="ind-value" id="roiStatus">Inactive</span>
+        </div>
+        <div class="indicator">
+          <span class="ind-label">Signal Quality</span>
+          <span class="ind-value" id="qualityStatus">Unknown</span>
+        </div>
+        <div class="indicator">
+          <span class="ind-label">Confidence</span>
+          <span class="ind-value" id="confidenceValue">0%</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Right Column: BPM & Charts -->
+    <section class="right-column">
+      <div class="card bpm-card">
+        <div class="card-header">
+          <h2>Estimated Heart Rate</h2>
+          <span class="warmup-text" id="warmupText">Warm-up: 0%</span>
+        </div>
+
+        <div class="bpm-display">
+          <div class="heart-icon" id="pulseHeart">♥</div>
+          <div class="bpm-number" id="bpmValue">--</div>
+          <div class="bpm-unit">BPM</div>
+        </div>
+
+        <div class="progress-track">
+          <div class="progress-fill" id="warmupBar" style="width: 0%"></div>
+        </div>
+      </div>
+
+      <div class="card chart-card">
+        <div class="card-header">
+          <h2>BPM History</h2>
+          <span class="chart-legend">Recent readings</span>
+        </div>
+        <canvas id="bpmChart" width="560" height="140"></canvas>
+      </div>
+
+      <div class="card chart-card">
+        <div class="card-header">
+          <h2>Physiological Signal (rPPG)</h2>
+          <div class="chart-legend">
+            <span class="dot dot-raw"></span> Raw Green
+            <span class="dot dot-proc"></span> Filtered POS
+          </div>
+        </div>
+        <canvas id="signalChart" width="560" height="150"></canvas>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <p>
+      <strong>Disclaimer:</strong> This application is an experimental wellness and educational tool.
+      Webcam-derived BPM readings are not clinically validated and must not be used for medical diagnosis.
+    </p>
+  </footer>
+
+  <script src="/static/js/app.js"></script>
+</body>
+</html>
