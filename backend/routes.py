@@ -31,6 +31,11 @@ def stop_monitoring():
     return JSONResponse(content=camera_manager.stop())
 
 
+@router.post("/toggle")
+def toggle_monitoring(camera_index: Optional[int] = Query(default=None, ge=0, le=10)):
+    return JSONResponse(content=camera_manager.toggle(camera_index=camera_index))
+
+
 @router.post("/restart")
 def restart_monitoring(camera_index: Optional[int] = Query(default=None, ge=0, le=10)):
     return JSONResponse(content=camera_manager.restart(camera_index=camera_index))
@@ -47,16 +52,24 @@ def list_cameras():
 
 
 def _mjpeg_generator():
+    last_seq = -1
     while True:
         status = camera_manager.get_status()
-        if not status["running"]:
+        if not status["running"] or status.get("display_state") in (
+            "camera_off",
+            "camera_error",
+            "no_signal",
+        ):
             break
-        jpeg = camera_manager.get_latest_jpeg()
-        if jpeg is not None:
-            yield (
-                b"--frame\r\n"
-                b"Content-Type: image/jpeg\r\n\r\n" + jpeg + b"\r\n"
-            )
+        seq = camera_manager.get_frame_seq()
+        if seq != last_seq:
+            jpeg = camera_manager.get_latest_jpeg()
+            if jpeg is not None:
+                last_seq = seq
+                yield (
+                    b"--frame\r\n"
+                    b"Content-Type: image/jpeg\r\n\r\n" + jpeg + b"\r\n"
+                )
         time.sleep(0.033)
 
 

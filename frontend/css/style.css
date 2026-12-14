@@ -181,6 +181,10 @@ h1 {
   gap: 0.6rem;
 }
 
+.btn-toggle-full {
+  grid-column: 1 / -1;
+}
+
 .btn {
   padding: 0.65rem 0.9rem;
   border: none;
@@ -296,6 +300,20 @@ h1 {
   font-weight: 800;
   line-height: 1;
   letter-spacing: -0.02em;
+}
+
+.bpm-number.bpm-text-state {
+  font-size: 1.85rem;
+  letter-spacing: 0.01em;
+  text-align: center;
+}
+
+.next-update-text {
+  text-align: center;
+  min-height: 1.2rem;
+  font-size: 0.85rem;
+  color: var(--muted);
+  margin-bottom: 0.25rem;
 }
 
 .bpm-unit {

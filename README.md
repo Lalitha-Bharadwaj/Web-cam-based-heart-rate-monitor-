@@ -1,6 +1,6 @@
 # Webcam Heart Rate Monitor (MVP)
 
-An experimental, webcam-based remote photoplethysmography (rPPG) heart rate monitoring web application built with **Python (FastAPI, OpenCV, NumPy)** and a modern **HTML/CSS/JavaScript** dashboard.
+An experimental, webcam-based remote photoplethysmography (rPPG) heart rate monitoring web application built with **Python (FastAPI, OpenCV, NumPy)** and an **HTML/CSS/JavaScript** dashboard.
 
 > **Disclaimer:** This application is an experimental wellness and educational tool, **not** a medical device. Webcam-derived BPM readings are not clinically validated and must not be used for medical diagnosis or treatment.
 
@@ -9,10 +9,31 @@ An experimental, webcam-based remote photoplethysmography (rPPG) heart rate moni
 ## Features
 
 - **One-Click Windows Launch:** Double-click `START_APP.bat` to create/activate a virtual environment, install dependencies if needed, start the backend, and open the web dashboard automatically.
-- **Stabilized Face & ROI Tracking:** Detects the user's face, smooths bounding boxes across frames, and extracts **forehead and cheek** regions of interest (avoiding eyes, mouth, hair, and background).
-- **POS rPPG Signal Processing:** Uses the **Plane-Orthogonal-to-Skin (POS)** algorithm, uniform timestamp resampling, linear detrending, zero-phase FFT bandpass filtering (`0.7–3.0 Hz` / `42–180 BPM`), and parabolic peak interpolation.
-- **Signal Quality & Artifact Rejection:** Checks lighting/exposure, detects excessive head motion, enforces a 6-second warm-up period, rejects low-SNR signals, and smooths BPM readings to prevent unrealistic jumps.
-- **Live Web Dashboard:** Displays live annotated webcam feed, large BPM readout with animated pulse, warm-up progress, BPM history chart, real-time raw vs. filtered rPPG signal chart, and camera selection.
+- **Deadband-Locked Multi-ROI Tracking:** Detects the user's face using OpenCV Haar cascades (`opencv-python < 5`), applies a 6% deadband ROI lock to eliminate bounding-box jitter, validates skin presence via YCrCb masking + temporal persistence (6 of 8 detection frames), and extracts **forehead, left cheek, and right cheek** skin-only RGB averages.
+- **Weighted Multi-ROI POS rPPG:** Resamples samples onto a true 30 Hz uniform grid, runs **Plane-Orthogonal-to-Skin (POS)** per ROI, linearly detrends, bandpass-filters (`0.75–3.0 Hz` / `45–180 BPM` with guard band), fuses ROIs weighted by spectral prominence, and gates estimates using a **peak-to-median spectral ratio (`PEAK_RATIO_MIN = 15.0`)** plus a recent-5 s recency check.
+- **5-Second Latched Cadence & Artifact Recovery:**
+  - Requires **5.0 s** of continuous validated face lock before the first estimate attempt.
+  - Updates/latches the displayed BPM strictly at **5.0 s tick boundaries**.
+  - Rolling median + MAD spike clipping recovers automatically from permanent exposure/lighting steps without deadlocking.
+  - Immediately clears latched BPM, buffers, and charts if the camera turns off, disconnects/freezes, or the face is lost.
+- **Frame Health & Freshness Watchdog:** Tolerates transient read failures, detects black/frozen frames (`no_signal`), and enforces a `FRAME_STALE_SECONDS` watchdog in `/api/status`.
+
+---
+
+## Display States (`display_state`)
+
+The backend computes `display_state` as the single source of truth:
+
+| `display_state` | When | BPM Box | Banner | Heart Icon |
+| --- | --- | --- | --- | --- |
+| `camera_off` | Monitoring stopped / toggle OFF | **CAMERA OFF** | Camera is off. Press the toggle to start. | Static |
+| `starting` | Opening camera | **Starting...** | Initializing camera... | Static |
+| `camera_error` | Device missing, disconnected, or detector unavailable | **NO SIGNAL** | Camera disconnected / unavailable. | Static |
+| `no_signal` | Stalled, black, or frozen video frames | **NO SIGNAL** | No video signal from camera. | Static |
+| `no_face` | No validated face (or non-face object/poster) | **NO FACE DETECTED** | No face detected. Face the camera. | Static |
+| `measuring` | Face locked, collecting data or waiting for cleaner tick | **Measuring...** | Hold still. Next update in N s. | Static |
+| `poor_signal` | Dim light, glare, motion, or noisy spectrum | **Poor signal** | Specific reason (dim light, motion, glare, noisy signal) | Static |
+| `live` | Reliable estimate latched | **Integer BPM** | Measurement successful. Next update in N s. | Beating at BPM |
 
 ---
 
@@ -22,20 +43,22 @@ An experimental, webcam-based remote photoplethysmography (rPPG) heart rate moni
 Web-cam-based-heart-rate-monitor-/
 ├── backend/
 │   ├── app.py                # FastAPI entrypoint & static frontend serving
-│   ├── camera.py             # Thread-safe webcam capture & processing loop
-│   ├── config.py             # Configurable thresholds & server settings
-│   ├── face_detection.py     # Face detection, EMA smoothing & forehead/cheek ROIs
-│   ├── heart_rate.py         # Warm-up, quality gating & BPM smoothing
-│   ├── routes.py             # REST API & MJPEG video stream endpoints
-│   └── signal_processing.py  # Resampling, POS rPPG, bandpass & FFT estimation
+│   ├── camera.py             # Thread-safe capture, frame health, watchdog & overlays
+│   ├── config.py             # Timing, gate, ROI, and camera health thresholds
+│   ├── face_detection.py     # Haar face lock, deadband ROI & YCrCb skin masking
+│   ├── heart_rate.py         # Session buffers, spike clipping & 5 s latch logic
+│   ├── routes.py             # REST API (/api/toggle, /api/status, etc.) & MJPEG
+│   └── signal_processing.py  # 30 Hz resampling, multi-ROI POS, bandpass & peak gate
 ├── frontend/
-│   ├── index.html            # Responsive dashboard UI
-│   ├── css/style.css         # Modern dark-mode styling
-│   └── js/app.js             # API polling, controls & HTML5 canvas charts
+│   ├── index.html            # Dashboard UI with single camera toggle
+│   ├── css/style.css         # Dark-mode styling + text-state typography
+│   └── js/app.js             # 250 ms polling, state rendering & canvas charts
 ├── tests/
-│   ├── test_api.py           # FastAPI endpoint tests
-│   ├── test_heart_rate.py    # Quality gating & warm-up tests
-│   └── test_signal_processing.py # Synthetic rPPG signal tests
+│   ├── test_api.py           # FastAPI & /api/toggle endpoint tests
+│   ├── test_camera.py        # Mocked camera lifecycle, health & watchdog tests
+│   ├── test_heart_rate.py    # 5 s warm-up & quality gating unit tests
+│   ├── test_robustness.py    # Synthetic noise, exposure step & cadence benchmarks
+│   └── test_signal_processing.py # Synthetic rPPG & resampling tests
 ├── Heart measurer/           # Original standalone OpenCV script preserved
 ├── requirements.txt
 ├── START_APP.bat             # One-click Windows 10/11 launcher
@@ -45,26 +68,11 @@ Web-cam-based-heart-rate-monitor-/
 
 ---
 
-## System Requirements
+## System Requirements & Quick Start
 
-- **OS:** Windows 10 or Windows 11 (for `START_APP.bat`; backend also runs on macOS/Linux)
-- **Python:** Python 3.10+ (tested on Python 3.13)
+- **OS:** Windows 10/11 (for `START_APP.bat`; backend also runs on macOS/Linux)
+- **Python:** Python 3.10+
 - **Hardware:** Working webcam and adequate front-facing lighting
-
----
-
-## Quick Start (Windows)
-
-1. Double-click **`START_APP.bat`** in the repository root.
-2. The script will automatically:
-   - Verify Python is installed
-   - Create `.venv` if it does not exist
-   - Install dependencies from `requirements.txt` if missing
-   - Start the FastAPI server on `http://127.0.0.1:8000`
-   - Open the web dashboard in your default browser
-3. To stop the application, press any key in the `START_APP.bat` terminal window.
-
-### Manual Installation & Run
 
 ```powershell
 python -m venv .venv
@@ -73,7 +81,7 @@ pip install -r requirements.txt
 python -m backend.app
 ```
 
-Then open `http://127.0.0.1:8000` in your browser.
+Set `HR_DEBUG=1` in the environment to log per-tick peak ratio and ROI weight diagnostics.
 
 ---
 
@@ -82,13 +90,25 @@ Then open `http://127.0.0.1:8000` in your browser.
 | Method | Endpoint | Description |
 | --- | --- | --- |
 | `GET` | `/api/health` | Health check (`{"status": "ok"}`) |
-| `GET` | `/api/status` | Current camera status, BPM, quality, and signal arrays |
+| `GET` | `/api/status` | Camera status, `display_state`, `display_text`, `bpm` (int or null), `next_update_in`, `face_lock_seconds`, `frame_age_ms`, `held_ticks`, and signal arrays |
+| `POST` | `/api/toggle?camera_index=0` | Toggle webcam monitoring on or off |
 | `POST` | `/api/start?camera_index=0` | Start webcam capture and processing |
 | `POST` | `/api/stop` | Stop webcam capture and release camera |
 | `POST` | `/api/restart?camera_index=0` | Restart webcam capture |
-| `POST` | `/api/reset` | Clear signal buffers and reset warm-up |
+| `POST` | `/api/reset` | Clear signal buffers and reset measurement |
 | `GET` | `/api/cameras` | List available camera indices |
 | `GET` | `/api/video_feed` | MJPEG stream of annotated webcam frames |
+
+---
+
+## Configuration (`backend/config.py`)
+
+Key parameters:
+- **Timing & Window:** `FIRST_ESTIMATE_SECONDS = 5.0`, `ESTIMATE_INTERVAL_SECONDS = 5.0`, `MAX_WINDOW_SECONDS = 15.0`
+- **Frequency Range:** `MIN_BPM = 45.0`, `MAX_BPM = 180.0`
+- **Quality & Latch:** `PEAK_RATIO_MIN = 15.0`, `RECENT_PEAK_RATIO_MIN = 4.0`, `MAX_JUMP_BPM = 8.0`, `JUMP_CONFIRM_BPM = 5.0`, `MAX_HELD_TICKS = 2`
+- **Face & ROI:** `FACE_PERSIST_MIN = 6`, `FACE_PERSIST_WINDOW = 8`, `SKIN_RATIO_MIN = 0.35`, `ROI_DEADBAND_FRAC = 0.06`, `MAX_MOTION_FRAC = 0.04`
+- **Camera Watchdog:** `FRAME_STALE_SECONDS = 1.5`, `READ_FAIL_TOLERANCE = 15`
 
 ---
 
@@ -98,12 +118,11 @@ Then open `http://127.0.0.1:8000` in your browser.
 python -m pytest -v
 ```
 
-> **Note on Synthetic Tests:** `tests/test_signal_processing.py` and `tests/test_heart_rate.py` validate the signal-processing pipeline against synthetic sinusoidal RGB signals. Synthetic tests verify algorithm correctness but do **not** establish real-world clinical accuracy.
-
 ---
 
-## Known Limitations
+## Honest Accuracy Note & Known Limitations
 
-- Requires steady, even front-facing lighting; strong backlighting or very dim rooms degrade SNR.
-- Head movement introduces motion artifacts; the system pauses BPM updates during excessive motion.
-- Webcam frame rate and compression affect signal quality.
+- **5-second vs. 10–15-second window tradeoff:** A 5-second window contains only ~6 heartbeats and cannot separate a real pulse from motion/sensor noise as reliably as a 10–15 second window. Therefore, the first estimation attempt happens at **5.0 s** with a **5.0 s** tick cadence while the analysis window grows up to **15.0 s** (`MAX_WINDOW_SECONDS`). In clean front-lit conditions the first BPM typically latches at **5–10 s** (sometimes **10–15 s**); in poor conditions the app stays on `Measuring...` or `Poor signal` rather than guessing.
+- **Lighting & skin-tone sensitivity:** Dim rooms, strong backlighting, flickering LEDs, or overexposed glare degrade rPPG SNR and YCrCb skin validation.
+- **Motion & compression:** Head movement, talking, and webcam video compression introduce artifacts; the system pauses updates or drops latched readings when quality fails.
+- **Not a medical device:** All readings are experimental and must not be used for clinical decisions.

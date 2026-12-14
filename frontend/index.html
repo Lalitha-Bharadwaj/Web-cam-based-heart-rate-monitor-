@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Webcam Heart Rate Monitor</title>
-  <link rel="stylesheet" href="/static/css/style.css" />
+  <link rel="stylesheet" href="/static/css/style.css?v=3" />
 </head>
 <body>
   <header class="topbar">
@@ -32,17 +32,16 @@
         <img id="videoFeed" alt="Webcam feed" class="hidden" />
         <div id="videoPlaceholder" class="video-placeholder">
           <div class="placeholder-icon">📷</div>
-          <p>Camera is stopped. Click <strong>Start Monitoring</strong> to begin.</p>
+          <p id="videoPlaceholderText">Camera is OFF</p>
         </div>
       </div>
 
       <div class="status-banner" id="statusMessage">
-        Ready. Click Start Monitoring to begin.
+        Camera is off. Press the toggle to start.
       </div>
 
       <div class="controls-grid">
-        <button id="startBtn" class="btn btn-primary">Start Monitoring</button>
-        <button id="stopBtn" class="btn btn-danger" disabled>Stop Monitoring</button>
+        <button id="toggleBtn" class="btn btn-primary btn-toggle-full">Turn Camera ON</button>
         <button id="restartBtn" class="btn btn-secondary">Restart Camera</button>
         <button id="resetBtn" class="btn btn-secondary">Reset Measurement</button>
       </div>
@@ -84,9 +83,10 @@
 
         <div class="bpm-display">
           <div class="heart-icon" id="pulseHeart">♥</div>
-          <div class="bpm-number" id="bpmValue">--</div>
-          <div class="bpm-unit">BPM</div>
+          <div class="bpm-number bpm-text-state" id="bpmValue">CAMERA OFF</div>
+          <div class="bpm-unit hidden" id="bpmUnit">BPM</div>
         </div>
+        <div class="next-update-text" id="nextUpdateText"></div>
 
         <div class="progress-track">
           <div class="progress-fill" id="warmupBar" style="width: 0%"></div>
@@ -121,6 +121,6 @@
     </p>
   </footer>
 
-  <script src="/static/js/app.js"></script>
+  <script src="/static/js/app.js?v=3"></script>
 </body>
 </html>

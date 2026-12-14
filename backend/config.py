@@ -5,6 +5,7 @@ import os
 # Server settings
 HOST = os.getenv("HR_HOST", "127.0.0.1")
 PORT = int(os.getenv("HR_PORT", "8000"))
+DEBUG_LOGGING = os.getenv("HR_DEBUG", "0") == "1"
 
 # Camera settings
 DEFAULT_CAMERA_INDEX = int(os.getenv("HR_CAMERA_INDEX", "0"))
@@ -12,27 +13,65 @@ FRAME_WIDTH = 640
 FRAME_HEIGHT = 480
 TARGET_FPS = 30.0
 
-# Physiological frequency range (42 - 180 BPM)
-MIN_BPM = 42.0
+# Physiological frequency range (45 - 180 BPM)
+MIN_BPM = 45.0
 MAX_BPM = 180.0
 MIN_HZ = MIN_BPM / 60.0
 MAX_HZ = MAX_BPM / 60.0
+BAND_GUARD_HZ = 0.07
+BAND_EDGE_MARGIN_HZ = 0.05
 
-# Signal processing parameters
-WINDOW_SECONDS = 12.0          # Sliding window duration for FFT
-WARMUP_SECONDS = 6.0           # Minimum valid signal duration before reporting BPM
-MIN_SAMPLES_FOR_FFT = 64       # Minimum resampled points required
-ESTIMATION_INTERVAL_SECONDS = 0.5  # Rate-limit FFT updates to reduce jitter
-SIGNAL_HISTORY_POINTS = 150    # Number of points sent to frontend chart
-BPM_HISTORY_POINTS = 60        # Number of BPM readings kept in history
+# Timing and signal buffer parameters
+FIRST_ESTIMATE_SECONDS = 3.0
+ESTIMATE_INTERVAL_SECONDS = 0.5
+MAX_WINDOW_SECONDS = 12.0
+RESAMPLE_FPS = 30.0
+MIN_SAMPLES_FOR_FFT = 64
+MAX_GAP_SECONDS = 0.5
+MAX_MISSING_GRID_FRACTION = 0.20
+SIGNAL_HISTORY_POINTS = 150
+BPM_HISTORY_POINTS = 60
 
-# Quality & artifact thresholds
-MIN_BRIGHTNESS = 40.0          # Below this -> insufficient lighting
-MAX_BRIGHTNESS = 235.0         # Above this -> overexposed
-MAX_MOTION_PX = 15.0           # Frame-to-frame ROI center shift threshold
-MAX_RGB_STEP_JUMP = 8.0        # Reject sudden frame-to-frame RGB jumps (blinks/exposure)
-MIN_SNR_QUALITY = 0.22         # Minimum spectral SNR to accept BPM reading
-MAX_BPM_JUMP = 20.0            # Max allowed single-step BPM jump without confirmation
-BPM_MEDIAN_WINDOW = 7          # Rolling median window for BPM stabilization
-CONSISTENCY_TOLERANCE_BPM = 12.0  # Max deviation for consecutive-window consistency
-MEASUREMENT_TIMEOUT_SECONDS = 3.0  # Stale measurement expiration timeout
+# Quality, peak-ratio gate, and latch/artifact thresholds
+PEAK_RATIO_MIN = 1.5
+HIGH_CONF_PEAK_RATIO = 10.0
+INDOOR_MIN_BPM = 68.0
+INDOOR_MAX_BPM = 110.0
+PRIORITY_MIN_BPM = 75.0
+PRIORITY_MAX_BPM = 92.0
+RECENT_WINDOW_SECONDS = 5.0
+RECENT_PEAK_RATIO_MIN = 2.5
+RECENT_PEAK_TOL_HZ = 0.08
+MAX_JUMP_BPM = 8.0
+JUMP_CONFIRM_BPM = 6.0
+MAX_BPM_STEP_PER_TICK = 1.5
+MAX_HELD_TICKS = 6
+MIN_BRIGHTNESS = 25.0
+MAX_BRIGHTNESS = 235.0
+SPIKE_MEDIAN_WINDOW = 15
+SPIKE_MAD_MULTIPLIER = 4.0
+SPIKE_MIN_BOUND = 6.0
+ARTIFACT_RESET_WINDOW_SECONDS = 2.0
+ARTIFACT_RESET_FRACTION = 0.30
+ARTIFACT_RESET_MIN_SAMPLES = 15
+
+# Face tracking and ROI extraction
+FACE_DETECT_STRIDE = 3
+FACE_DETECT_WIDTH = 320
+FACE_PERSIST_MIN = 6
+FACE_PERSIST_WINDOW = 8
+MAX_LOST_FRAMES = 8
+SKIN_RATIO_MIN = 0.35
+ROI_MIN_SKIN_RATIO = 0.15
+ROI_VARIANCE_MIN = 1.0
+ROI_DEADBAND_FRAC = 0.06
+ROI_DEADBAND_CONFIRM = 3
+ROI_EMA_ALPHA = 0.10
+MAX_MOTION_FRAC = 0.04
+
+# Camera health and watchdog
+FRAME_STALE_SECONDS = 1.5
+READ_FAIL_TOLERANCE = 15
+BLACK_FRAME_MEAN_THRESHOLD = 5.0
+BAD_FRAME_DURATION_SECONDS = 1.0
+FROZEN_FRAME_DURATION_SECONDS = 1.0

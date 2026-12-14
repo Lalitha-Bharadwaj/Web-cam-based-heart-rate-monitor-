@@ -40,7 +40,7 @@ if errorlevel 1 (
 )
 
 REM 4. Install dependencies only if needed
-python -c "import fastapi, uvicorn, cv2, numpy" >nul 2>&1
+python -c "import fastapi, uvicorn, cv2, numpy; assert hasattr(cv2, 'CascadeClassifier')" >nul 2>&1
 if errorlevel 1 (
     echo [INFO] Installing dependencies from requirements.txt...
     pip install -r requirements.txt
