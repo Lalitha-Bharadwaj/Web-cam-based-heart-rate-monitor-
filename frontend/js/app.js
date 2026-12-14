@@ -23,6 +23,8 @@ const bpmCanvas = document.getElementById("bpmChart");
 const signalCanvas = document.getElementById("signalChart");
 
 let pollTimer = null;
+let isPolling = false;
+let streamActive = false;
 
 async function postApi(path) {
   const res = await fetch(path, { method: "POST" });
@@ -48,14 +50,16 @@ async function loadCameras() {
 }
 
 function showVideoFeed(active) {
-  if (active) {
+  if (active && !streamActive) {
     videoFeed.src = `/api/video_feed?t=${Date.now()}`;
     videoFeed.classList.remove("hidden");
     videoPlaceholder.classList.add("hidden");
-  } else {
+    streamActive = true;
+  } else if (!active && streamActive) {
     videoFeed.removeAttribute("src");
     videoFeed.classList.add("hidden");
     videoPlaceholder.classList.remove("hidden");
+    streamActive = false;
   }
 }
 
@@ -103,12 +107,18 @@ function drawLineChart(canvas, seriesList, yMinFixed = null, yMaxFixed = null) {
 }
 
 async function pollStatus() {
+  if (isPolling) return;
+  isPolling = true;
   try {
     const res = await fetch("/api/status");
     const data = await res.json();
 
     startBtn.disabled = data.running;
     stopBtn.disabled = !data.running;
+
+    if (!data.running) {
+      showVideoFeed(false);
+    }
 
     cameraStatusBadge.textContent =
       data.camera_status.charAt(0).toUpperCase() + data.camera_status.slice(1);
@@ -128,7 +138,16 @@ async function pollStatus() {
     warmupText.textContent = `Warm-up: ${warmupPct}%`;
     warmupBar.style.width = `${warmupPct}%`;
 
-    if (data.bpm !== null && data.bpm !== undefined) {
+    const isInactive =
+      !data.running ||
+      data.camera_status === "stopped" ||
+      data.camera_status === "initializing" ||
+      data.camera_status === "error";
+
+    if (isInactive) {
+      bpmValue.textContent = "0";
+      pulseHeart.classList.remove("beating");
+    } else if (data.signal_valid && data.bpm !== null && data.bpm !== undefined && data.bpm > 0) {
       bpmValue.textContent = Math.round(data.bpm);
       pulseHeart.classList.add("beating");
       pulseHeart.style.animationDuration = `${(60 / data.bpm).toFixed(2)}s`;
@@ -144,6 +163,10 @@ async function pollStatus() {
     ]);
   } catch (err) {
     statusMessage.textContent = "Lost connection to backend server.";
+    bpmValue.textContent = "0";
+    pulseHeart.classList.remove("beating");
+  } finally {
+    isPolling = false;
   }
 }
 
