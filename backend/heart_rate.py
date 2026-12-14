@@ -9,8 +9,10 @@ from backend.config import (
     BPM_HISTORY_POINTS,
     BPM_MEDIAN_WINDOW,
     CONSISTENCY_TOLERANCE_BPM,
+    ESTIMATION_INTERVAL_SECONDS,
     MAX_BPM_JUMP,
     MAX_BRIGHTNESS,
+    MAX_RGB_STEP_JUMP,
     MEASUREMENT_TIMEOUT_SECONDS,
     MIN_BRIGHTNESS,
     MIN_SNR_QUALITY,
@@ -49,6 +51,8 @@ class HeartRateEstimator:
         self.raw_bpm_window: Deque[float] = deque(maxlen=BPM_MEDIAN_WINDOW)
         self.smoothed_bpm: Optional[float] = None
         self.last_valid_timestamp: Optional[float] = None
+        self.last_estimation_timestamp: Optional[float] = None
+        self.last_valid_state: Optional[HeartRateState] = None
         self.pending_outlier_bpm: Optional[float] = None
         self.pending_outlier_count: int = 0
         self.last_raw_signal: List[float] = []
@@ -63,6 +67,8 @@ class HeartRateEstimator:
         self.raw_bpm_window.clear()
         self.smoothed_bpm = None
         self.last_valid_timestamp = None
+        self.last_estimation_timestamp = None
+        self.last_valid_state = None
         self.pending_outlier_bpm = None
         self.pending_outlier_count = 0
         self.last_raw_signal = []
@@ -130,6 +136,17 @@ class HeartRateEstimator:
                 roi_tracking=True,
             )
 
+        # Reject sudden frame-to-frame RGB jumps (blinks, auto-exposure shifts)
+        if self.rgb_samples:
+            prev_rgb = np.array(self.rgb_samples[-1], dtype=np.float64)
+            curr_rgb = np.array(roi_result.rgb_means, dtype=np.float64)
+            if np.max(np.abs(curr_rgb - prev_rgb)) > MAX_RGB_STEP_JUMP:
+                return self._invalid_state(
+                    status_message="Sudden lighting or expression change. Hold still.",
+                    face_detected=True,
+                    roi_tracking=True,
+                )
+
         # Append valid sample and trim window
         self.timestamps.append(timestamp)
         self.rgb_samples.append(roi_result.rgb_means)
@@ -146,6 +163,15 @@ class HeartRateEstimator:
                 signal_quality="unknown",
             )
 
+        # Rate-limit FFT estimation to reduce frame-to-frame jitter
+        if (
+            self.last_estimation_timestamp is not None
+            and (timestamp - self.last_estimation_timestamp) < ESTIMATION_INTERVAL_SECONDS
+            and self.last_valid_state is not None
+        ):
+            return self.last_valid_state
+
+        self.last_estimation_timestamp = timestamp
         analysis = estimate_bpm_fft(list(self.timestamps), list(self.rgb_samples))
         if not analysis.valid:
             return self._invalid_state(
@@ -195,7 +221,7 @@ class HeartRateEstimator:
 
         # Confidence-based exponential smoothing
         confidence = min(1.0, analysis.snr * 1.8)
-        alpha = 0.15 + 0.15 * confidence
+        alpha = 0.10 + 0.15 * confidence
         if self.smoothed_bpm is None:
             self.smoothed_bpm = median_bpm
         else:
@@ -206,7 +232,7 @@ class HeartRateEstimator:
         self.bpm_history.append(rounded_bpm)
 
         quality = "good" if analysis.snr >= 0.38 else "fair"
-        return HeartRateState(
+        state = HeartRateState(
             bpm=rounded_bpm,
             raw_bpm=round(analysis.bpm, 1),
             confidence=round(confidence, 2),
@@ -220,6 +246,8 @@ class HeartRateEstimator:
             processed_signal=self.last_processed_signal,
             bpm_history=list(self.bpm_history),
         )
+        self.last_valid_state = state
+        return state
 
     def _warmup_progress(self) -> float:
         if len(self.timestamps) < 2:

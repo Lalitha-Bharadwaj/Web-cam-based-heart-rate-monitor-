@@ -104,28 +104,15 @@ class FaceTracker:
         self.prev_center = center
         excessive_motion = motion_px > MAX_MOTION_PX
 
-        # Forehead ROI (avoids hair at top and eyes below)
+        # Rigid Forehead ROI (unaffected by smiling, talking, or blinking)
         forehead = (
-            sx + int(0.28 * sw),
-            sy + int(0.10 * sh),
-            max(1, int(0.44 * sw)),
-            max(1, int(0.16 * sh)),
-        )
-        # Left & right cheek ROIs (avoids eyes, nose bridge, mouth)
-        left_cheek = (
-            sx + int(0.16 * sw),
-            sy + int(0.52 * sh),
-            max(1, int(0.20 * sw)),
-            max(1, int(0.18 * sh)),
-        )
-        right_cheek = (
-            sx + int(0.64 * sw),
-            sy + int(0.52 * sh),
-            max(1, int(0.20 * sw)),
-            max(1, int(0.18 * sh)),
+            sx + int(0.30 * sw),
+            sy + int(0.09 * sh),
+            max(1, int(0.40 * sw)),
+            max(1, int(0.14 * sh)),
         )
 
-        roi_boxes = [forehead, left_cheek, right_cheek]
+        roi_boxes = [forehead]
         r_vals, g_vals, b_vals = [], [], []
         gray_vals = []
 
